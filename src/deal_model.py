@@ -66,7 +66,7 @@ def score_targets(df: pd.DataFrame, weights: DealWeights) -> pd.DataFrame:
         score_positive(output["Sector_Growth"], 0.03, 0.16) * 0.60
         + score_positive(output["Fragmentation"], 0.40, 0.80) * 0.40
     )
-    output["Management_Score_Normalized"] = score_positive(output["Management_Score"], 5.0, 9.0)
+    output["Management_Score_Normalized"] = score_positive(output["Management_Score"], 1.0, 10.0)
     output["Synergy_Score"] = score_positive(output["Synergy_Potential"], 0.08, 0.30)
     output["Risk_Score"] = (
         score_negative(output["Customer_Concentration"], 0.10, 0.40) * 0.45
@@ -84,8 +84,9 @@ def score_targets(df: pd.DataFrame, weights: DealWeights) -> pd.DataFrame:
         + output["Synergy_Score"] * weights.synergy
         + output["Risk_Score"] * weights.risk
     )
-    output["Estimated_Equity_Check"] = output["Revenue"] * output["EBITDA_Margin"] * output["Entry_EV_EBITDA"] * 0.45
+    output["Enterprise_Value"] = output["Revenue"] * output["EBITDA_Margin"] * output["Entry_EV_EBITDA"]
     output["Debt_Capacity"] = output["Revenue"] * output["EBITDA_Margin"] * 3.5
+    output["Estimated_Equity_Check"] = (output["Enterprise_Value"] - output["Debt_Capacity"]).clip(lower=0)
     output["Diligence_Flags"] = output.apply(build_diligence_flags, axis=1)
     output["Priority"] = output.apply(classify_priority, axis=1)
     return output.sort_values("Deal_Score", ascending=False).reset_index(drop=True)
@@ -105,6 +106,17 @@ def build_sector_summary(scored: pd.DataFrame) -> pd.DataFrame:
 
 def build_ic_memo(scored: pd.DataFrame) -> str:
     top = scored.iloc[0]
+    top_three_lines = "\n".join(
+        f"- **{row.Target}:** {float(row.Deal_Score):.1f}/100, {row.Priority}, {row.Diligence_Flags}"
+        for row in scored.head(3).itertuples()
+    )
+    priority_counts = scored["Priority"].value_counts()
+    high_priority = int(priority_counts.get("High priority", 0))
+    watchlist = int(priority_counts.get("Watchlist", 0))
+    passed = int(priority_counts.get("Pass", 0))
+    sector_summary = build_sector_summary(scored)
+    best_sector = sector_summary.iloc[0]
+    common_flags = most_common_flags(scored)
     flags = top.Diligence_Flags
     return f"""### PE Deal Screening IC Memo
 
@@ -117,6 +129,15 @@ def build_ic_memo(scored: pd.DataFrame) -> str:
 **Investment thesis:** {top.Target} screens well because it combines {float(top.Revenue_Growth):.1%} revenue growth, {float(top.EBITDA_Margin):.1%} EBITDA margin, {float(top.FCF_Conversion):.1%} FCF conversion, {float(top.Recurring_Revenue):.1%} recurring revenue, and a {float(top.Entry_EV_EBITDA):.1f}x entry multiple.
 
 **Capital structure readout:** Estimated debt capacity is {format_money(float(top.Debt_Capacity))}; estimated equity check at the modeled entry multiple is {format_money(float(top.Estimated_Equity_Check))}.
+
+**Top 3 targets:**
+{top_three_lines}
+
+**Pipeline summary:** {high_priority} high-priority targets, {watchlist} watchlist targets, and {passed} pass candidates.
+
+**Best sector flow:** {best_sector.Sector} has the highest average deal score at {float(best_sector.Avg_Deal_Score):.1f}/100.
+
+**Common diligence flags:** {common_flags}
 
 **Diligence focus:** {flags}
 
@@ -153,6 +174,21 @@ def count_flags(flags: str) -> int:
     if flags == "None":
         return 0
     return len([flag for flag in flags.split(",") if flag.strip()])
+
+
+def most_common_flags(scored: pd.DataFrame) -> str:
+    counts: dict[str, int] = {}
+    for flags in scored["Diligence_Flags"]:
+        if flags == "None":
+            continue
+        for flag in str(flags).split(","):
+            clean_flag = flag.strip()
+            if clean_flag:
+                counts[clean_flag] = counts.get(clean_flag, 0) + 1
+    if not counts:
+        return "None"
+    ranked = sorted(counts.items(), key=lambda item: item[1], reverse=True)
+    return ", ".join(f"{flag} ({count})" for flag, count in ranked[:3])
 
 
 def score_positive(series: pd.Series, floor: float, ceiling: float) -> pd.Series:

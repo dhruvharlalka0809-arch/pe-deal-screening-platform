@@ -114,6 +114,7 @@ with snapshot_tab:
         st.subheader("Top Target Readout")
         st.write(f"**{top.Target}** screens as **{top.Priority}**.")
         st.write(f"Entry valuation: **{float(top.Entry_EV_EBITDA):.1f}x EBITDA**")
+        st.write(f"Enterprise value: **{format_money(float(top.Enterprise_Value))}**")
         st.write(f"Estimated equity check: **{format_money(float(top.Estimated_Equity_Check))}**")
         st.write(f"Diligence flags: **{top.Diligence_Flags}**")
 
@@ -154,7 +155,7 @@ with sector_tab:
 
 with capital_tab:
     st.subheader("Debt Capacity vs Equity Check")
-    capital = scored[["Target", "Debt_Capacity", "Estimated_Equity_Check"]].set_index("Target")
+    capital = scored[["Target", "Enterprise_Value", "Debt_Capacity", "Estimated_Equity_Check"]].set_index("Target")
     st.bar_chart(capital, use_container_width=True)
 
 with memo_tab:
@@ -169,4 +170,7 @@ with data_tab:
     st.subheader("Scoring Methodology")
     st.write("Deal score uses fixed absolute thresholds for growth, margin, FCF conversion, recurring revenue, leverage, entry valuation, sector attractiveness, management quality, synergy potential, and risk controls.")
     st.write("Lower leverage, lower customer concentration, lower integration risk, and lower entry multiple score better.")
+    st.write("Sector attractiveness is 60% sector growth and 40% fragmentation. This assumes a buy-and-build/platform strategy where fragmentation creates acquisition whitespace.")
+    st.write("Risk score is 45% customer concentration and 55% integration risk.")
+    st.write("Enterprise value equals EBITDA x entry multiple. Debt capacity equals EBITDA x 3.5x. Estimated equity check equals enterprise value less debt capacity, floored at zero.")
     st.write("Capital structure outputs are screening approximations, not full LBO outputs.")

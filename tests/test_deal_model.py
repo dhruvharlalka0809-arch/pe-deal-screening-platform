@@ -10,6 +10,7 @@ from src.deal_model import (
     classify_priority,
     count_flags,
     load_targets,
+    most_common_flags,
     normalize_targets,
     score_targets,
 )
@@ -55,6 +56,22 @@ class DealModelTests(unittest.TestCase):
 
         self.assertGreaterEqual(scored["Deal_Score"].min(), 0)
         self.assertLessEqual(scored["Deal_Score"].max(), 100)
+        self.assertIn("Enterprise_Value", scored.columns)
+
+    def test_equity_check_uses_enterprise_value_less_debt_capacity(self):
+        scored = score_targets(self.targets, self.weights)
+        row = scored.loc[scored["Target"] == "A"].iloc[0]
+        expected_ev = row["Revenue"] * row["EBITDA_Margin"] * row["Entry_EV_EBITDA"]
+        expected_debt = row["Revenue"] * row["EBITDA_Margin"] * 3.5
+
+        self.assertAlmostEqual(row["Enterprise_Value"], expected_ev)
+        self.assertAlmostEqual(row["Estimated_Equity_Check"], expected_ev - expected_debt)
+
+    def test_management_score_uses_one_to_ten_scale(self):
+        scored = score_targets(self.targets, self.weights)
+        normalized = scored.loc[scored["Target"] == "A", "Management_Score_Normalized"].iloc[0]
+
+        self.assertAlmostEqual(normalized, (8.5 - 1.0) / 9.0 * 100)
 
     def test_diligence_flags_detect_risky_target(self):
         flags = build_diligence_flags(self.targets.iloc[-1])
@@ -85,6 +102,14 @@ class DealModelTests(unittest.TestCase):
 
         self.assertIn("PE Deal Screening IC Memo", memo)
         self.assertIn("Top target", memo)
+        self.assertIn("Top 3 targets", memo)
+        self.assertIn("Pipeline summary", memo)
+
+    def test_most_common_flags_summarizes_pipeline_risks(self):
+        scored = score_targets(self.targets, self.weights)
+        flags = most_common_flags(scored)
+
+        self.assertIn("High entry multiple", flags)
 
     def test_loader_reads_sample_targets(self):
         loaded = load_targets("data/target_universe.csv")
