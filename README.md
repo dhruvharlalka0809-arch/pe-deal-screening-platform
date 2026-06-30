@@ -2,6 +2,10 @@
 
 A Streamlit platform for private equity target screening, sector prioritization, leverage-capacity review, entry valuation discipline, diligence flags, and investment committee memo generation.
 
+## Live Demo
+
+[Open the Streamlit app](https://pe-deal-screening-platform.streamlit.app/)
+
 ## What It Does
 
 - Scores acquisition targets on a 0-100 deal quality scale
